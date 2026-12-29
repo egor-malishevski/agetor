@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'egor-malishevski/agetor' && github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +33,7 @@ jobs:
         run: |
           bun test src/bun/project-checks.test.ts src/shared/cliproxy.test.ts \
             src/mainview/components/settings/CliProxyField.test.tsx
+          bun test src/bun/pipeline-runner.test.ts src/cli/api-client.test.ts -t "project checks|reviewPipeline budgets"
       - name: Build, sign and verify the app
         run: bun run build:mac:fork
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -23,7 +23,7 @@ test("reviewPipeline budgets time for project checks and surfaces a failed check
       return new AbortController().signal;
     };
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      calls.push(`${init?.method} ${url}`);
+      calls.push(`${init?.method} ${url instanceof Request ? url.url : url.toString()}`);
       return Response.json({ error: "Suite failed (exit 7)" }, { status: 409 });
     }) as unknown as typeof fetch;
     const gate = { stepId: "last", seq: 2 };

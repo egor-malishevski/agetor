@@ -12,7 +12,6 @@ unset ELECTROBUN_DEVELOPER_ID AGETOR_KEYHELPER_PROFILE AGETOR_KEYHELPER_REQUIRE_
 for helper in notifier keyhelper disclaim git-helper login-item dictation daemon; do
   bun run "vendor:$helper"
 done
-bun run verify:vendor
 bun run vite build
 bun run electrobun build --env=canary
 
@@ -53,6 +52,13 @@ zip=Agetor-macOS-arm64.zip
 ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"
 mkdir "$stage/check"
 ditto -x -k "$stage/$zip" "$stage/check"
-codesign --verify --deep --strict "$stage/check/$(basename "$app")"
+checked="$stage/check/$(basename "$app")"
+codesign --verify --deep --strict "$checked"
+"$checked/Contents/MacOS/bun" --version
+bin="$checked/Contents/Resources/app/bin"
+test -s "$bin/silero-vad.bin"
+for helper in AgetorGit.app AgetorKeyHelper.app AgetorNotifier.app agetor-dictation disclaim; do
+  codesign --verify --deep --strict "$bin/$helper"
+done
 mv "$stage/$zip" artifacts/
 (cd artifacts && shasum -a 256 "$zip" > "$zip.sha256" && shasum -a 256 -c "$zip.sha256")
