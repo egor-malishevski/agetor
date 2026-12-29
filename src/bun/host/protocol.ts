@@ -5,6 +5,7 @@
 // from the core (no db, no API) because the host must never reach either; the one
 // import is the shared contract of the extensions manager.
 
+import type { ProjectExtensions } from "../../shared/project-center.ts";
 import { CLAUDE_EXT_OPS, type ClaudeExtOp, type ClaudeExtOpError, type LaunchHoldReason } from "../../shared/claude-ext.ts";
 
 /** The start of the failure a host records when its launch file is gone before it read it (the core took the launch away). */
@@ -113,7 +114,7 @@ export type AcpAutoReply =
  *  is `HostLaunch.env`, and SDK `env` replaces the whole environment. */
 export interface ClaudeLaunch {
   projectMcpInPipeline?: boolean;
-  projectExtensions?: import("../../shared/project-center.ts").ProjectExtensions;
+  projectExtensions?: ProjectExtensions;
   v: 1;
   /** `--session-id` of a new conversation; `resume` is the id to continue. One of them. */
   sessionId?: string;
