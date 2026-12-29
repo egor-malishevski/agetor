@@ -5,6 +5,7 @@ import {
 } from "../bun/core-creds.ts";
 import { taskListPath, type TaskDelta, type TaskListOptions } from "../shared/types.ts";
 import { isTaskDelta, taskDeltaPath } from "../shared/task-delta.ts";
+import { PROJECT_CHECK_BUDGET_MS } from "../shared/pipeline.ts";
 import type {
   Task,
   Run,
@@ -1174,9 +1175,9 @@ export class AgetorClient {
       mode?: "fresh" | "resume";
     },
   ): Promise<Task> {
-    // `START_TIMEOUT_MS` like advance/retry: Accept/Return launches (or
-    // resumes) a step, refreshing the shared worktree first.
-    return this.req("POST", `/tasks/${encodeURIComponent(taskId)}/pipeline/review`, body, START_TIMEOUT_MS);
+    // A terminal Accept may run the project's checks before recording the decision.
+    const timeout = START_TIMEOUT_MS + (body.decision === "accept" ? PROJECT_CHECK_BUDGET_MS : 0);
+    return this.req("POST", `/tasks/${encodeURIComponent(taskId)}/pipeline/review`, body, timeout);
   }
   /** `POST /tasks/:id/pipeline/cancel` — stop every active step execution
    *  and return the pipeline task to `ready`. */

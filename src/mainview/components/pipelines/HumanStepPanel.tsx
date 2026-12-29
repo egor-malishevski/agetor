@@ -65,7 +65,8 @@ export function HumanStepPanel({
   const [comment, setComment] = useState("");
   const [mode, setMode] = useState<"fresh" | "resume">("fresh");
   const [target, setTarget] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState<"accept" | "return" | null>(null);
+  const busy = submitting !== null;
   const [error, setError] = useState<string | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
 
@@ -116,7 +117,7 @@ export function HumanStepPanel({
 
   const decideNow = async (decision: "accept" | "return") => {
     if (archived || busy) return;
-    setBusy(true);
+    setSubmitting(decision);
     setError(null);
     try {
       await api.reviewPipeline(task.id, {
@@ -135,7 +136,7 @@ export function HumanStepPanel({
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to record the review.");
     } finally {
-      setBusy(false);
+      setSubmitting(null);
     }
   };
 
@@ -329,6 +330,11 @@ export function HumanStepPanel({
               ))}
             </div>
           )}
+          {terminal && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Accept runs configured project checks. If a check fails, this review stays open.
+            </p>
+          )}
           {!needsTarget && !terminal && outgoing.length > 1 && (
             <p data-testid="pipeline-human-targets-all" className="mt-2 text-xs text-muted-foreground">
               Accept runs all next steps: {outgoing.map((o) => o.step.name).join(", ")}
@@ -358,7 +364,7 @@ export function HumanStepPanel({
               className="gap-1.5"
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
-              {terminal ? "Accept & finish" : "Accept"}
+              {terminal && submitting === "accept" ? "Verifying…" : terminal ? "Accept & finish" : "Accept"}
             </Button>
           </div>
         </div>

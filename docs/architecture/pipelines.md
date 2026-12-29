@@ -441,6 +441,62 @@ needs your review" alert per event that first announces a gate (both keep one
 notification per task, so an event opening several gates names the count
 instead of silently announcing only the first).
 
+### Project checks
+
+To have an agent test the implementation before you review it, add a QA agent
+step between the implementer and the final human step. Give QA instructions to
+run the project suite, report failed tests in its handoff and route failures back
+to the implementer. Leave the human step without outgoing edges.
+
+For an additional check when you click **Accept & finish**, create
+`project-checks.json` in the core's data directory. This is `~/.agetor` for a
+release, `~/.agetor-dev` for `bun run dev` or the directory set by
+`AGETOR_DATA_DIR`. Replace the paths below with the absolute project paths
+registered in Agetor.
+
+```json
+{
+  "version": 1,
+  "projects": {
+    "/absolute/path/to/web": [
+      { "name": "Types", "argv": ["bun", "run", "typecheck"] },
+      { "name": "Unit tests", "argv": ["bun", "test"], "timeoutSeconds": 180 }
+    ],
+    "/absolute/path/to/mobile": [
+      { "name": "Flutter tests", "argv": ["flutter", "test"] }
+    ]
+  }
+}
+```
+
+The desktop and CLI use the same review endpoint. Only **Accept** on a human
+step with no outgoing edges runs checks. Intermediate approvals, **Return**,
+and pipelines without a final human step are unaffected. A missing file or
+an unlisted project opts out. A malformed file blocks final approvals until
+you correct or remove it. Use a regular file up to 64 KiB with 1–12 checks
+per configured project.
+
+Agetor reads settings at approval time and runs commands in order, first by
+repository selection and then by list position. It uses each task worktree,
+or the project directory for tasks with isolation disabled. Each command
+has 120 seconds by default (allowed range 1–600 seconds). All checks together
+have ten minutes. A nonzero exit, timeout or launch error keeps the same review
+pending. The error names the failed check. Output and arguments stay out of
+the review response. Run the command in the checkout to inspect its logs, then
+retry **Accept** or choose **Return** with feedback.
+
+Use trusted projects and commands. These run as your local user, with no
+interactive input. Agetor passes arguments directly to the executable, sets
+`CI=1` and `GIT_TERMINAL_PROMPT=0` and forwards a limited set of environment
+variables including `PATH` and `HOME`. Use an absolute executable path if the
+app cannot find the tool. A project test script can execute code from the
+checkout. This check does not sandbox it or lock files against external edits.
+
+The runner reserves the check under the task lock and releases the lock while
+commands run. Duplicate approvals return 409. Stop, deletion and returning
+work to an agent can interrupt the checks. The runner revalidates the run,
+gate and selected commands under the lock before recording approval.
+
 ## Harness stacks
 
 Steps inherit their parent's account and profile, hence the stack. A step

@@ -76,6 +76,7 @@ import {
 } from "./orchestrator.ts";
 import { cancelPendingForTask, listPendingForTask, notePipelineParent } from "./interactions.ts";
 import { prepareTaskWorkdir, recordableCheckout, repoRoot } from "./worktree.ts";
+import { projectChecksFor, runProjectChecks, type ProjectCheck } from "./project-checks.ts";
 import { snapshotFromProfile } from "../shared/agent-profile.ts";
 import {
   attemptWindowStart,
@@ -2441,6 +2442,7 @@ export async function cancelPipelineRun(parentId: string): Promise<{ task: Task 
       return { error: "pipeline is not running", status: 409 as const };
     }
 
+    reviewChecks.get(parentId)?.abort();
     run.stopRequestedAt = Date.now();
     // Stop wins over a gate: dismiss every pending gate, record its history
     // entry cancelled, and drop any blocked siblings so the run reads
@@ -2573,6 +2575,15 @@ function endReviewResumeSend(taskId: string): void {
  *  lock staying free (and a Stop winning) while it is in flight. */
 let reviewResumeSend: typeof sendInput | null = null;
 
+// Reserve a single check run under the parent lock. Release the lock while
+// commands execute so Stop, deletion and Return can still win the review.
+const reviewChecks = new Map<string, AbortController>();
+interface PendingChecks {
+  checks: ProjectCheck[];
+  controller: AbortController;
+  stamp: string;
+}
+
 /**
  * Decide a pending human gate — the one mutator behind
  * `POST /tasks/:id/pipeline/review`. Under the per-parent lock it removes the
@@ -2604,7 +2615,8 @@ export async function reviewHumanStep(
     mode?: "fresh" | "resume";
   },
 ): Promise<{ task: Task } | { error: string; status: 400 | 404 | 409 }> {
-  const outcome = await runExclusive(parentId, async (): Promise<ReviewHumanStepResult> => {
+  const stale = { error: "Review or project checks changed. Please review again.", status: 409 as const };
+  const decide = (verified?: PendingChecks) => runExclusive(parentId, async (): Promise<ReviewHumanStepResult | PendingChecks> => {
     if (launchesFrozen()) return { error: LAUNCHES_FROZEN_REASON, status: 409 as const };
     const parent = await tasks.get(parentId);
     if (!parent || !parent.pipelineId) return { error: "not a pipeline task", status: 404 as const };
@@ -2697,6 +2709,37 @@ export async function reviewHumanStep(
     const parentRow = (await tasks.get(parentId)) ?? parent;
     if (parentRow.archivedAt != null) {
       return { error: "pipeline task is archived — unarchive it first", status: 409 as const };
+    }
+
+    const finalAccept = input.decision === "accept" && outgoing.length === 0;
+    if (verified && (!finalAccept || verified.controller.signal.aborted)) return stale;
+    if (finalAccept) {
+      if (!verified && reviewChecks.has(parentId)) {
+        return { error: "Project checks already running for this task.", status: 409 };
+      }
+      let checks: ProjectCheck[];
+      try {
+        checks = projectChecksFor(dataDir, parentRow);
+      } catch (err) {
+        return { error: err instanceof Error ? err.message : "Cannot load project checks.", status: 409 };
+      }
+      // A fresh run, a different gate or any change to the checks or their
+      // working directories invalidates the result, even if the file vanished.
+      const stamp = JSON.stringify([run.startedAt, run.seqCounter, step.id, gate.startedAt, gate.seq, checks]);
+      if (verified && verified.stamp !== stamp) return stale;
+      if (checks.length) {
+        if (run.active.length || run.blocked.length || (await liveHelperTasks(parentId)).length) {
+          return { error: "Finish or resolve the other steps before running project checks.", status: 409 };
+        }
+        if (tombstonedPipelineParents.has(parentId) || verified?.controller.signal.aborted) return stale;
+        if (!verified) {
+          const controller = new AbortController();
+          reviewChecks.set(parentId, controller);
+          return { checks, controller, stamp };
+        }
+      }
+    } else {
+      reviewChecks.get(parentId)?.abort();
     }
 
     // Remove the gate and record the decision in the same critical section:
@@ -2861,6 +2904,18 @@ export async function reviewHumanStep(
     };
   });
 
+  let outcome = await decide();
+  if ("checks" in outcome) {
+    const pending = outcome;
+    try {
+      const failure = await runProjectChecks(pending.checks, pending.controller.signal);
+      if (failure) return { error: failure, status: 409 };
+      outcome = await decide(pending);
+      if ("checks" in outcome) return stale;
+    } finally {
+      reviewChecks.delete(parentId);
+    }
+  }
   if (!("resume" in outcome)) return outcome;
 
   const { parentId: lockedId, taskId, runId, message, seq, gate } = outcome.resume;
@@ -2945,6 +3000,7 @@ export async function reviewHumanStep(
  *  cascade's back. */
 export async function cascadePipelineDelete(parentId: string): Promise<void> {
   tombstonedPipelineParents.add(parentId);
+  reviewChecks.get(parentId)?.abort();
   try {
     // Every step row — archived ones included (`(await tasks.list())` carries
     // archived rows; don't depend on `stepsForParent`'s own filtering, which

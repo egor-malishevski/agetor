@@ -11,6 +11,32 @@ import { ensureCore, stopDaemon } from "./daemon/supervisor.ts";
 import { AgetorClient, ApiError, discoverCore } from "./api-client.ts";
 import { coreCredsPath } from "../bun/core-creds.ts";
 
+test("reviewPipeline budgets time for project checks and surfaces a failed check", async () => {
+  const client = new AgetorClient({ port: 4321, token: "test" });
+  const originalFetch = globalThis.fetch;
+  const originalTimeout = AbortSignal.timeout;
+  const budgets: number[] = [];
+  const calls: string[] = [];
+  try {
+    AbortSignal.timeout = (ms) => {
+      budgets.push(ms);
+      return new AbortController().signal;
+    };
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url}`);
+      return Response.json({ error: "Suite failed (exit 7)" }, { status: 409 });
+    }) as unknown as typeof fetch;
+    const gate = { stepId: "last", seq: 2 };
+    await expect(client.reviewPipeline("a b", { ...gate, decision: "accept" })).rejects.toThrow("Suite failed");
+    await expect(client.reviewPipeline("a b", { ...gate, decision: "return", comment: "fix" })).rejects.toThrow("Suite failed");
+    expect(calls).toEqual(Array(2).fill("POST http://127.0.0.1:4321/tasks/a%20b/pipeline/review"));
+    expect(budgets).toEqual([660_000, 60_000]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    AbortSignal.timeout = originalTimeout;
+  }
+});
+
 test.skipIf(AGETOR_WINDOWS_SKIP)("discoverCore returns null when no core is running", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "agetor-disc-"));
   expect(await discoverCore(dir)).toBeNull();

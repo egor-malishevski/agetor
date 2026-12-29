@@ -6153,6 +6153,96 @@ test.skipIf(AGETOR_WINDOWS_SKIP)("human gate entry: A→H pauses in review with 
   await waitUntilIdle(parentId);
 });
 
+async function withReviewChecks(workdir: string, fn: (setCommand: (command: string) => void) => Promise<void>) {
+  const { dataDir } = await import("./db-path.ts");
+  const config = path.join(dataDir, "project-checks.json");
+  // Never replace a pre-existing file, even if running tests with custom settings.
+  writeFileSync(config, "", { flag: "wx" });
+  try {
+    await fn((command) => writeFileSync(config, JSON.stringify({
+      version: 1,
+      projects: { [workdir]: [{ name: "Suite", argv: ["/bin/sh", "-c", command], timeoutSeconds: 3 }] },
+    })));
+  } finally {
+    rmSync(config, { force: true });
+  }
+}
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project checks keep a failed review pending and allow a successful retry", async () => {
+  const { tasks } = await import("./db.ts");
+  const { reviewHumanStep } = await import("./pipeline-runner.ts");
+  const { parentId, H, gated } = await startHumanRun("checks-retry");
+  const gate = gated.pipelineRun!.humanSteps![0]!;
+  const input = { stepId: H.id, seq: gate.seq, decision: "accept" as const, comment: "approved" };
+  await withReviewChecks(gated.workdir, async (setCommand) => {
+    setCommand("echo private-output >&2; exit 7");
+    const result = await reviewHumanStep(parentId, input);
+    expect(result).toMatchObject({ status: 409, error: expect.stringContaining("exit 7") });
+    expect(JSON.stringify(result)).not.toContain("private-output");
+    const run = tasks.get(parentId)!.pipelineRun!;
+    expect(run.status).toBe("review");
+    expect(run.humanSteps).toEqual([gate]);
+    expect(run.history.find((h) => h.seq === gate.seq)?.human).toBeFalsy();
+
+    setCommand("touch tested");
+    const accepted = await reviewHumanStep(parentId, input);
+    if ("error" in accepted) throw new Error(accepted.error);
+    expect(existsSync(path.join(gated.workdir, "tested"))).toBe(true);
+    expect(accepted.task.pipelineRun!.status).toBe("done");
+    expect(accepted.task.pipelineRun!.history.find((h) => h.seq === gate.seq)?.human?.comment).toBe("approved");
+  });
+  await waitUntilIdle(parentId);
+});
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project checks run outside the lock, reject duplicate submits and yield to Stop", async () => {
+  const { tasks } = await import("./db.ts");
+  const { reviewHumanStep, cancelPipelineRun } = await import("./pipeline-runner.ts");
+  const { parentId, H, gated } = await startHumanRun("checks-stop");
+  const input = { stepId: H.id, seq: gated.pipelineRun!.humanSteps![0]!.seq, decision: "accept" as const };
+  await withReviewChecks(gated.workdir, async (setCommand) => {
+    setCommand("touch started; sleep 20");
+    const pending = reviewHumanStep(parentId, input);
+    await waitFor(() => existsSync(path.join(gated.workdir, "started")));
+    const duplicate = await reviewHumanStep(parentId, input);
+    expect(duplicate).toMatchObject({ status: 409, error: expect.stringContaining("already running") });
+    const stopped = await cancelPipelineRun(parentId);
+    if ("error" in stopped) throw new Error(stopped.error);
+    expect(await pending).toMatchObject({ status: 409, error: expect.stringContaining("cancelled") });
+    expect(tasks.get(parentId)!.pipelineRun!.status).toBe("cancelled");
+  });
+  await waitUntilIdle(parentId);
+});
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project checks invalidate changed settings and still allow Return", async () => {
+  const { reviewHumanStep } = await import("./pipeline-runner.ts");
+  const { parentId, H, gated } = await startHumanRun("checks-changed");
+  const gate = { stepId: H.id, seq: gated.pipelineRun!.humanSteps![0]!.seq };
+  await withReviewChecks(gated.workdir, async (setCommand) => {
+    setCommand("touch started; while [ ! -f ready ]; do sleep 0.05; done");
+    const pending = reviewHumanStep(parentId, { ...gate, decision: "accept" });
+    await waitFor(() => existsSync(path.join(gated.workdir, "started")));
+    setCommand("exit 1");
+    writeFileSync(path.join(gated.workdir, "ready"), "");
+    expect(await pending).toMatchObject({ status: 409, error: expect.stringContaining("changed") });
+    const returned = await reviewHumanStep(parentId, { ...gate, decision: "return", comment: "fix tests" });
+    if ("error" in returned) throw new Error(returned.error);
+  });
+  await waitUntilIdle(parentId);
+});
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project checks skip intermediate approvals", async () => {
+  const { reviewHumanStep } = await import("./pipeline-runner.ts");
+  const { parentId, H, gated } = await startHumanRun("checks-next", { withB: true });
+  await withReviewChecks(gated.workdir, async (setCommand) => {
+    setCommand("exit 1");
+    const result = await reviewHumanStep(parentId, {
+      stepId: H.id, seq: gated.pipelineRun!.humanSteps![0]!.seq, decision: "accept",
+    });
+    if ("error" in result) throw new Error(result.error);
+  });
+  await waitUntilIdle(parentId);
+});
+
 test.skipIf(AGETOR_WINDOWS_SKIP)("accept on a terminal gate finishes the run; the comment is stored, not sent anywhere", async () => {
   const { tasks } = await import("./db.ts");
   const { reviewHumanStep } = await import("./pipeline-runner.ts");
