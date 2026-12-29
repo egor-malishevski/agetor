@@ -208,6 +208,26 @@ describe("the SDK Options, row by row of plan §3.6", () => {
     return buildSdkOptions(launch, claude, wiring);
   };
 
+  test("project extensions preserve permissions and share the pipeline file on older CLIs", () => {
+    const projectExtensions = {
+      strictMcp: true, plugins: ["/opt/plugins/review"],
+      servers: [{ name: "docs", type: "http", target: "https://docs.test/mcp", enabled: true, args: [] }],
+    };
+    const recent = opt({ projectExtensions, model: "gpt-5.4" });
+    expect(recent.model).toBe("gpt-5.4");
+    expect(recent.permissionMode).toBe("default");
+    expect(recent.plugins).toEqual([{ type: "local", path: "/opt/plugins/review" }]);
+    expect(recent.strictMcpConfig).toBe(true);
+    expect(recent.mcpServersDelivery).toBe("initialize");
+    expect(recent.mcpServers).toEqual({ docs: { type: "http", url: "https://docs.test/mcp" } });
+    expect(opt({ projectExtensions, claudeVersion: "2.1.312" }).mcpServersDelivery).toBe("argv");
+    const step = opt({ projectExtensions, pipelineMcp: { configPath: "/tmp/combined.json", allowedTools: ["mcp__pipeline__delegate"] } });
+    expect(step.mcpServers).toBeUndefined();
+    expect(step.extraArgs?.["mcp-config"]).toBe("/tmp/combined.json");
+    expect(step.allowedTools).toEqual(["mcp__pipeline__delegate"]);
+    expect(opt().plugins).toBeUndefined();
+  });
+
   test("cwd, the executable, the host's own spawn hook, and the launch's environment, nothing else", () => {
     const o = opt();
     expect(o.cwd).toBe("/work");

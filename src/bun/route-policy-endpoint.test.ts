@@ -809,3 +809,24 @@ test.skipIf(AGETOR_WINDOWS_SKIP || asRoot)("security M1: mirror-preview is path-
     rmSync(home, { force: true });
   }
 }, 60_000);
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project center uses the desktop token and never exposes the saved key", async () => {
+  const { emptyProjectSettings } = await import("../shared/project-center.ts");
+  const app = APP + "/projects/center";
+  const get = (token: string) => fetch(app + "?path=" + encodeURIComponent(SCRATCH), { headers: bearer(token) });
+  expect((await get(cli)).status).toBe(403);
+  expect((await get(master)).status).toBe(404);
+  mods.db.projects.upsert(SCRATCH, "Center test");
+  const key = "test-key-not-returned";
+  const result = await fetch(app, {
+    method: "PUT", headers: { ...bearer(master), "content-type": "application/json" },
+    body: JSON.stringify({ path: SCRATCH, revision: "", key, settings: emptyProjectSettings() }),
+  });
+  expect(result.status).toBe(200);
+  expect(await result.text()).not.toContain(key);
+  const stored = await get(master);
+  expect(stored.status).toBe(200);
+  const body = await stored.text();
+  expect(body).not.toContain(key);
+  expect(JSON.parse(body)).toMatchObject({ hasKey: true });
+});

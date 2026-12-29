@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { projectModel, projectAgent } from "../../../shared/project-center.ts";
+import { useBoardProject } from "@/lib/use-board-project";
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import type { AgentModelMap } from "@/lib/api";
 import { promptByteOverage } from "../../../shared/prompt-limits.ts";
 import { composeLaunchPrompt } from "../../../shared/agent-profile.ts";
@@ -100,6 +102,7 @@ interface Props {
   /** "Manage agents…" footer row in the profile picker's popover — opens
    *  Settings on the Agents section. The profile and pipeline lists themselves
    *  come from the module caches `useTaskLaunch` reads (App mounts them at boot). */
+  onOpenProjectCenter?: (path: string) => void;
   onOpenSettingsAgents: (profileId?: string) => void;
   /** "Manage pipelines…" footer row in the pipeline picker's popover —
    *  opens the full-page pipelines list. */
@@ -135,7 +138,7 @@ const RAIL_WIDTH = 44;
 const NEW_TASK_PROMPT_SINK = "new-task-prompt";
 const NEW_TASK_TITLE_SINK = "new-task-title";
 
-export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenSettingsAgents, onOpenPipelines, agentModels, harnessModels, onRefreshModels, focusRequest }: Props) {
+export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenProjectCenter, onOpenSettingsAgents, onOpenPipelines, agentModels, harnessModels, onRefreshModels, focusRequest }: Props) {
   // Collapsed = thin icon rail; the board's `flex-1` <main> takes the freed
   // width on its own. Seeded synchronously from localStorage (lazy initial
   // state) so a restart repaints in the state the user left it in — an async
@@ -224,6 +227,13 @@ export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenSe
   // lands on their previous project without an extra click. After a submit the
   // selection (and every chosen ref) is kept for the next task.
   const { repos, setRepos, workdir, multiRepo } = useProjectSelection({ autoSelect: true });
+  const { settings: project, defaultId } = useBoardProject(workdir, launch);
+  const proxyModel = project && launch.effectiveKind === "claude-code" && !launch.pipelineId
+    ? projectModel(project, launch.agentProfileId) : null;
+  const instructions = project && projectAgent(project, launch.agentProfileId)?.instructions;
+  const pickedProfile = launch.selectedProfile && instructions
+    ? { ...launch.selectedProfile, instructions: [launch.selectedProfile.instructions, instructions].filter(Boolean).join("\n\n") }
+    : launch.selectedProfile;
   // Owns the isolate toggle (forced for 2+) and the branch-name field state —
   // see `WorktreeOptions.tsx`. Declared before the `fileScope` memo below, which
   // reads `wt.effectiveIsolate`.
@@ -303,7 +313,7 @@ export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenSe
     ? null
     : launch.selectedPipeline
       ? promptByteOverage(overageKind, prompt)
-      : promptByteOverage(overageKind, composeLaunchPrompt(launch.selectedProfile, prompt));
+      : promptByteOverage(overageKind, composeLaunchPrompt(pickedProfile, prompt));
 
   // The single Run / backlog rule for every launch surface (S5): Run also needs
   // a launchable harness and a ready pipeline; Add to backlog stays available.
@@ -375,7 +385,7 @@ export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenSe
     capture.clearDropHint();
     wt.resetAfterSubmit();
     // The project selection and its per-project refs stay for the next task.
-    launch.setAgentProfileId(null);
+    launch.setAgentProfileId(defaultId);
     launch.setPipelineId(null);
     // A launch always starts in Code: a Plan pick (it sits behind More options)
     // does not carry over to the next task.
@@ -580,6 +590,16 @@ export function NewTaskForm({ onSubmit, agents, harnesses, stacks = [], onOpenSe
                   profile picker AND the manual harness/mode/model/effort block
                   with a summary card; a picked profile replaces the manual
                   block with its own card. */}
+              {workdir && onOpenProjectCenter && (
+                <button type="button" className="flex w-full min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-left text-xs hover:bg-accent"
+                  onClick={() => onOpenProjectCenter(workdir)}>
+                  <SlidersHorizontal size={14} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">Project Center</span>
+                  <span className="max-w-[65%] truncate font-medium" title={proxyModel || undefined}>
+                    {proxyModel ? `CLIProxyAPI · ${proxyModel}` : project?.proxy.enabled ? "Proxy for Claude Code" : "Configure"}
+                  </span>
+                </button>
+              )}
               <TaskLaunchPickers
                 launch={launch}
                 layout="sections"

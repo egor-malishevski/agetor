@@ -16,6 +16,7 @@
 // a question waits for ever, and the only timers are the 2-minute foreground-to-background move (P21), the
 // short wait for an interrupted turn's `result` when Stop is pressed, and the drain of a dead process's pipes.
 
+import { serverConfig } from "../../shared/project-center.ts";
 import { closeSync, readSync } from "node:fs";
 import {
   query as sdkQuery,
@@ -224,6 +225,15 @@ export function buildSdkOptions(launch: HostLaunch, claude: ClaudeLaunch, wiring
   if (claude.additionalDirectories.length > 0) o.additionalDirectories = [...claude.additionalDirectories];
   if (Object.keys(claude.extraArgs).length > 0) o.extraArgs = { ...claude.extraArgs };
   if (claude.allowedTools.length > 0) o.allowedTools = [...claude.allowedTools];
+  const project = claude.projectExtensions;
+  if (project?.plugins.length) o.plugins = project.plugins.map((path) => ({ type: "local", path }));
+  if (project?.strictMcp && !("strict-mcp-config" in claude.extraArgs)) o.strictMcpConfig = true;
+  // Delegating steps already have a single private config combining both sets.
+  if (project?.servers.length && !claude.projectMcpInPipeline) {
+    if ("mcp-config" in claude.extraArgs) throw new Error("Project MCP conflicts with AGETOR_CLAUDE_ARGS --mcp-config.");
+    o.mcpServersDelivery = claudeVersionAtLeast(claude.claudeVersion, "2.1.326") ? "initialize" : "argv";
+    o.mcpServers = Object.fromEntries(project.servers.map((s) => [s.name, serverConfig(s)]));
+  }
   const { fastMode, env, disabledMcpjsonServers, deniedMcpServers } = claude.settings;
   if (fastMode !== undefined || env !== undefined || disabledMcpjsonServers !== undefined || deniedMcpServers !== undefined) {
     o.settings = {

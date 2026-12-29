@@ -189,6 +189,7 @@ export function toSdkPermissionMode(mode: string): SdkPermissionMode | null {
 }
 
 export interface BuildClaudeLaunchInput {
+  projectExtensions?: ClaudeLaunch["projectExtensions"];
   /** The task's Agetor mode id; null is `auto`, as for every other launch. An unknown id is refused. */
   mode: string | null;
   /** What `--model` takes (`toClaudeModelArg`). */
@@ -298,6 +299,10 @@ export function buildClaudeLaunch(input: BuildClaudeLaunchInput): ClaudeLaunch {
     foregroundToBackgroundMs,
     unsetEnv,
   };
+  if (input.projectExtensions) {
+    launch.projectExtensions = input.projectExtensions;
+    if (input.pipelineMcp && input.projectExtensions.servers.length) launch.projectMcpInPipeline = true;
+  }
   if (input.session.resume) launch.resume = input.session.id;
   else launch.sessionId = input.session.id;
   if (input.model) launch.model = input.model;

@@ -235,6 +235,9 @@ export const ROUTE_POLICY: Record<string, PolicyEntry> = {
   // Only the webview's Select Projects dialog resolves a selection's git root;
   // no CLI or TUI caller exists, so it stays off the CLI token's surface.
   "/projects/repo-root": { GET: APP },
+  "/projects/center": { GET: APP, PUT: APP },
+  "/projects/center/models": { POST: APP },
+  "/projects/center/test": { POST: APP },
   "/projects/settings": {
     GET: cli({ pathParamsExempt: EXEMPT_DB }),
     PUT: cli({ pathParamsExempt: EXEMPT_DB }),

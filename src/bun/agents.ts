@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";import { antigravityModelArg, cursorModelArg, DEFAULT_MODEL, defaultModeFor, defaultModeForHarness, FX_PROVIDER_STATUS_PREFIX, FX_RECOVERY_STATUS_PREFIX, FX_SESSION_TITLE_STATUS_PREFIX, FX_USAGE_STATUS_PREFIX, HARNESS_LIMIT_STATUS_PREFIX, MODEL_EFFORT_SUPPORT, SESSION_DIED_STATUS_PREFIX, type AgentKind, type FxRecoveryPayload, type Harness, type OpencodeServerMode, type Speed } from "../shared/types.ts";
+import { applyProxyEnv, type ProjectLaunch } from "./project-center.ts";
 import { cliProxyConfig } from "../shared/cliproxy.ts";
 import { normalizeAntigravityDiscovered } from "../shared/antigravity-catalog.ts";
 import { classifyHarnessLimitSignal } from "../shared/harness-limits.ts";
@@ -262,6 +263,8 @@ export interface AgentRunOptions {
    * token never goes in argv or env. Every other kind ignores it.
    */
   pipelineMcp?: { url: string; token: string; stepTaskId: string; claudeConfigPath?: string; envFile?: string };
+  /** Private launch context. Never persist this on a task or a harness. */
+  projectLaunch?: ProjectLaunch;
 }
 
 // Friendly claude-code model ids (`opus-5.5`) and the exact strings the CLI
@@ -676,7 +679,7 @@ export function buildCommand(
     if (!opts.model) {
       throw new Error("model is required for claude-code");
     }
-    args.push("--model", toClaudeModelArg(opts.model));
+    args.push("--model", opts.projectLaunch?.proxy?.model ?? toClaudeModelArg(opts.model));
 
     // Pre-generated session id → claude writes its JSONL at a path we know
     // in advance (`~/.claude/projects/<encoded>/<sessionId>.jsonl`).
@@ -757,7 +760,10 @@ export function buildCommand(
     // (Haiku 4.5 today). Unknown effort ids are dropped rather than passed
     // through — better than letting a typo silently become a no-op or
     // surface as a CLI error mid-run.
-    if (opts.effort) {
+    if (opts.projectLaunch?.proxy) {
+      // The gateway model may have entirely different reasoning controls.
+      delete env.CLAUDE_CODE_EFFORT_LEVEL;
+    } else if (opts.effort) {
       const effort = checkedEffort("claude-code", opts.model, opts.effort, harness.id);
       if (effort) env.CLAUDE_CODE_EFFORT_LEVEL = effort;
     } else if (!modelDeclinesEffort("claude-code", opts.model)) {
@@ -4592,6 +4598,8 @@ async function spawnClaudeOnHost(a: { args: SpawnAgentArgs; built: AgentCommand;
   const effort = launch.env.CLAUDE_CODE_EFFORT_LEVEL ?? null;
   const agentEnv = childEnv({ ...launch.env, ...(unsetConfigDir ? { CLAUDE_CONFIG_DIR: undefined } : {}) });
   delete agentEnv.CLAUDE_CODE_EFFORT_LEVEL;
+  const proxy = opts.projectLaunch?.proxy;
+  if (proxy) applyProxyEnv(agentEnv, proxy);
   const bin = resolveBin(harness);
   const claudeBin = path.isAbsolute(bin) ? bin : (Bun.which(bin, { PATH: agentEnv.PATH ?? process.env.PATH ?? "" }) ?? bin);
   let claudeVersion: string | null = null;
@@ -4620,13 +4628,14 @@ async function spawnClaudeOnHost(a: { args: SpawnAgentArgs; built: AgentCommand;
     claudeJsonDir: readRoots.claudeJsonDir,
     session: { id: sessionId, resume },
     mode: opts.mode ?? defaultModeFor(harness.kind),
-    model: toClaudeModelArg(model),
-    effort,
+    model: proxy?.model ?? toClaudeModelArg(model),
+    effort: proxy ? null : effort,
+    projectExtensions: opts.projectLaunch?.extensions,
     extraDirectories: opts.extraDirectories,
     pipelineMcp: opts.pipelineMcp?.claudeConfigPath
       ? { configPath: opts.pipelineMcp.claudeConfigPath, allowedTools: claudeMcpArgs(opts.pipelineMcp.claudeConfigPath).slice(3) }
       : null,
-    fast,
+    fast: !proxy && fast,
     claudeVersion,
     extHold: () => claudeLaunchHold({ taskId, harness, cwd, claudeVersion }),
     ...(args.launchCancelled ? { launchCancelled: args.launchCancelled } : {}),

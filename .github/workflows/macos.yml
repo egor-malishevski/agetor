@@ -31,6 +31,11 @@ jobs:
           bun install --frozen-lockfile
       - name: Test fork features
         run: |
+          bun test src/bun/project-center.test.ts src/mainview/components/settings/ProjectResources.test.tsx
+          bun test src/bun/orchestrator-agent-profiles.test.ts -t "project center"
+          bun test src/bun/route-policy-endpoint.test.ts -t "project center"
+          bun test src/bun/host/claude-sdk-mode.test.ts -t "project extensions"
+          bun test src/bun/pipeline-mcp-registration.test.ts
           bun test src/bun/project-checks.test.ts src/shared/cliproxy.test.ts \
             src/mainview/components/settings/CliProxyField.test.tsx
           bun test src/bun/pipeline-runner.test.ts src/cli/api-client.test.ts -t "project checks|reviewPipeline budgets"

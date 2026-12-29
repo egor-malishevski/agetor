@@ -320,6 +320,7 @@ function AppInner() {
   const [archivedView, setArchivedView] = useState<"active" | "all" | "archived">("active");
   const [harnessFilter, setHarnessFilter] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<TaskType[]>([]);
+  const [centerPath, setCenterPath] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Bumped each time Settings is asked for, so a Settings already open beneath another dialog (the Claude extensions manager
   // opened from it) comes to the front (`ui/dialog.tsx` `frontKey`).
@@ -3023,6 +3024,14 @@ const runTaskMenuAction = useCallback((action: TaskMenuAction, snapshot: Task, r
           agents={agents}
           harnesses={harnesses}
           onOpenSettingsAgents={openSettingsAgents}
+          onOpenProjectCenter={(path) => {
+            setCenterPath(path);
+            setSettingsInitialSection("project-center");
+            setSettingsInitialAgentId(null);
+            setSettingsInitialStackHistoryId(null);
+            setSettingsOpen(true);
+            setSettingsFront((k) => k + 1);
+          }}
           onOpenPipelines={openPipelinesPage}
           agentModels={agentModels}
           harnessModels={harnessModels}
@@ -3455,6 +3464,7 @@ const runTaskMenuAction = useCallback((action: TaskMenuAction, snapshot: Task, r
         onChange={refreshAgents}
         homeDir={homeDir}
         dataDir={dataDir}
+        initialProjectPath={centerPath}
         initialSection={settingsInitialSection}
         initialAgentProfileId={settingsInitialAgentId}
         initialStackHistoryId={settingsInitialStackHistoryId}

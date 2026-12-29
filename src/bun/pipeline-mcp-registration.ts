@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 import { closeSync, openSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PIPELINE_MCP_SERVER_NAME, PIPELINE_MCP_TOOLS } from "../shared/pipeline.ts";
+import { serverConfig, type ProjectServer } from "../shared/project-center.ts";
 import type { AgentKind } from "../shared/types.ts";
 import { getApiPort } from "./api-config.ts";
 import { registerLogSecret } from "./core-log.ts";
@@ -154,12 +155,14 @@ function writePrivateFile(target: string, data: string): void {
 export function pipelineMcpRegistration(
   kind: AgentKind,
   mcp: { url: string; token: string; stepTaskId: string },
+  projectServers: readonly ProjectServer[] = [],
 ): PipelineMcpLaunchPieces {
   registerLogSecret(mcp.token);
   if (kind === "claude-code") {
     const file = registrationPaths(mcp.stepTaskId).claude;
     const headers = { Authorization: `Bearer ${mcp.token}` };
-    writePrivateFile(file, JSON.stringify({ mcpServers: { [PIPELINE_MCP_SERVER_NAME]: { type: "http", url: mcp.url, headers } } }));
+    const servers = Object.fromEntries(projectServers.map((s) => [s.name, serverConfig(s)]));
+    writePrivateFile(file, JSON.stringify({ mcpServers: { ...servers, [PIPELINE_MCP_SERVER_NAME]: { type: "http", url: mcp.url, headers } } }));
     return { claudeConfigPath: file };
   }
   if (kind === "codex") {

@@ -112,6 +112,8 @@ export type AcpAutoReply =
 /** How the SDK is launched, plan §3.6. No environment: the agent's environment
  *  is `HostLaunch.env`, and SDK `env` replaces the whole environment. */
 export interface ClaudeLaunch {
+  projectMcpInPipeline?: boolean;
+  projectExtensions?: import("../../shared/project-center.ts").ProjectExtensions;
   v: 1;
   /** `--session-id` of a new conversation; `resume` is the id to continue. One of them. */
   sessionId?: string;

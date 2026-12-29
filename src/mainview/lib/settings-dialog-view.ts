@@ -3,6 +3,7 @@ import type { HarnessTemplate } from "../../shared/types.ts";
 /** The left-sidebar sections in the Settings dialog. */
 export const SETTINGS_SECTIONS = [
   { id: "general", label: "General" },
+  { id: "project-center", label: "Project Center" },
   { id: "harnesses", label: "Harnesses" },
   { id: "agents", label: "Agents" },
   { id: "pipelines", label: "Pipelines" },

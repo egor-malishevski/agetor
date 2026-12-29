@@ -166,6 +166,7 @@ import {
   type TerminalSocketData,
 } from "./terminals.ts";
 import { listAgentCapabilities } from "./commands.ts";
+import { checkProjectProxy, getProjectView, ProjectError, saveProjectView } from "./project-center.ts";
 import { listProjectFiles } from "./project-files.ts";
 import {
   addGitHubDiscussionComment,
@@ -727,6 +728,27 @@ function authed<F extends (req: any) => Response | Promise<Response>>(fn: F): F 
     if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req) });
     return callerOf(req) !== null ? fn(req) : unauthorized(req);
   }) as F;
+}
+
+async function centerRoute(req: Request): Promise<Response> {
+  const headers = corsHeaders(req);
+  if (callerOf(req) !== "app") return desktopOnlyResponse(req, corsHeaders);
+  const url = new URL(req.url);
+  const body: unknown = req.method === "GET" ? null : await req.json().catch(() => null);
+  const project = req.method === "GET" ? url.searchParams.get("path")
+    : body && typeof body === "object" && "path" in body ? body.path : null;
+  if (typeof project !== "string" || !project || !(await projects.get(project))) {
+    return json({ error: "Select a registered project." }, { headers, status: 404 });
+  }
+  try {
+    if (req.method === "GET") return json(getProjectView(dataDir, project), { headers });
+    if (req.method === "PUT") return json(saveProjectView(dataDir, project, body), { headers });
+    return json(await checkProjectProxy(dataDir, project, body, url.pathname.endsWith("/test")), { headers });
+  } catch (error) {
+    // The request and the upstream body can both contain credentials.
+    if (error instanceof ProjectError) return json({ error: error.message }, { headers, status: error.status });
+    return json({ error: "Could not access project settings." }, { headers, status: 500 });
+  }
 }
 
 // Terminal WebSocket tickets (P7). A WebSocket can't carry an Authorization
@@ -2633,6 +2655,12 @@ export function startApiServer(
       // Per-project branch nomenclature. GET resolves to the built-in defaults
       // when the project has no stored config (or isn't registered), so the
       // client always renders a usable form. PUT persists a validated config.
+      "/projects/center": {
+        GET: authed(centerRoute),
+        PUT: authed(centerRoute),
+      },
+      "/projects/center/models": { POST: authed(centerRoute) },
+      "/projects/center/test": { POST: authed(centerRoute) },
       "/projects/settings": {
         GET: authed(async (req) => {
           const url = new URL(req.url);

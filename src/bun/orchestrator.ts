@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { projectAgent, projectModel, type ProjectSettings } from "../shared/project-center.ts";
+import { getProjectView, projectLaunch } from "./project-center.ts";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { lstat, rm } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
@@ -2315,7 +2317,7 @@ async function pipelineMcpFor(
   }
   try {
     const mcp = { url: pipelineMcpUrl(task.id), token: stepTokenFor(task.id), stepTaskId: task.id };
-    return { ...mcp, ...pipelineMcpRegistration(kind, mcp) };
+    return { ...mcp, ...pipelineMcpRegistration(kind, mcp, args.opts?.projectLaunch?.extensions.servers) };
   } catch (err) {
     console.warn(`[agetor] could not register the pipeline server for step task ${task.id}:`, err);
     args.onChunk("status", PIPELINE_MCP_SETUP_FAILED_STATUS);
@@ -2377,9 +2379,18 @@ async function spawnAgentOrFail(
 ): Promise<{ agent: LaunchedAgent; message?: undefined } | { agent: null; message: string }> {
   try {
     const rootedOpts = await withTaskRepositoryRoots(args.taskId, args.opts);
-    const pipelineMcp = await pipelineMcpFor(args);
-    const baseOpts = pipelineMcp ? { ...rootedOpts, pipelineMcp } : rootedOpts;
-    const spawnArgs: SpawnAgentArgs = { ...args, opts: baseOpts };
+    const spawnArgs: SpawnAgentArgs = { ...args, opts: rootedOpts };
+    // Includes pipeline steps, delegated helpers and resumed sessions.
+    // Scope to the original repository, never a temporary worktree.
+    if (args.harness.kind === "claude-code") {
+      const current = await tasks.get(args.taskId);
+      if (current?.workdir) {
+        const project = projectLaunch(dataDir, current.workdir, current.agentProfileId ?? current.agentProfile?.id);
+        if (project) spawnArgs.opts = { ...rootedOpts, projectLaunch: project };
+      }
+    }
+    const pipelineMcp = await pipelineMcpFor(spawnArgs);
+    if (pipelineMcp) spawnArgs.opts = { ...spawnArgs.opts, pipelineMcp };
     // A launch the registry refuses while an earlier host of the task has not left waits for it, with no end of its own
     // (§7.8); a Stop, a delete, an archive or a run that is no longer the task's ends the wait.
     spawnArgs.launchCancelled ??= () => launchWaitCancelled(args.taskId, args.runId);
@@ -3147,7 +3158,18 @@ async function startTaskInner(
       task = await tasks.get(taskId) ?? task;
     }
   }
-  const effective: AgentProfileSnapshot | null = resolvedProfile?.profile ?? null;
+  const profile = resolvedProfile?.profile ?? null;
+  let projectSettings: ProjectSettings;
+  try {
+    projectSettings = getProjectView(dataDir, task.workdir).settings;
+  } catch {
+    return { error: "Could not read the project's settings. Check Project Center before starting." };
+  }
+  const extraInstructions = projectAgent(projectSettings, profile?.id)?.instructions;
+  const effective: AgentProfileSnapshot | null = profile && extraInstructions
+    ? { ...profile, instructions: [profile.instructions, extraInstructions].filter(Boolean).join("\n\n") }
+    : profile;
+  const proxyModel = projectModel(projectSettings, profile?.id);
 
   // Harness-stack prepare: a Run on an account removed/disabled/logged out of
   // its stack moves to the next usable account and transfers the
@@ -3206,7 +3228,7 @@ async function startTaskInner(
     if (!status.available) {
       const hint = status.installHint ? ` Install it with: ${status.installHint}` : "";
       failure = `${harness.label} is not available — ${status.reason}.${hint}`;
-    } else if (status.loggedIn === false) {
+    } else if (status.loggedIn === false && !(harness.kind === "claude-code" && proxyModel)) {
       // Fail-open: only an explicit `false` means the CLI positively reported
       // it's logged out. `null` (not probed / unknown) must never block a run.
       // Empirically (real fx v0.0.6, v0.0.7, v0.0.8, v0.0.9, and v0.0.10 — 0.0.8
@@ -3558,7 +3580,7 @@ async function startTaskInner(
     saveStatusLineQuietly(
       runId,
       taskId,
-      `started — ${prepared.note} — agent=${task.agent}, model=${task.model ?? "—"}, mode=${task.mode ?? defaultModeForHarness(harness)}`,
+      `started — ${prepared.note} — agent=${task.agent}, model=${harness.kind === "claude-code" && proxyModel ? "CLIProxyAPI / " + proxyModel : task.model ?? "—"}, mode=${task.mode ?? defaultModeForHarness(harness)}`,
     ),
     ...worktreeDriftStatusLines(task, prepared).map((line) => saveStatusLineQuietly(runId, taskId, line)),
     ...accountMoveNotes.map((line) => saveStatusLineQuietly(runId, taskId, line)),

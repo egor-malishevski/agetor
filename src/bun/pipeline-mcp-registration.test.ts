@@ -255,3 +255,16 @@ test.skipIf(AGETOR_WINDOWS_SKIP)("the boot sweep removes the token files of step
   rmSync(path.join(dataDir, "unrelated.txt"));
   if (!hadKey) rmSync(key);
 });
+
+test("project servers share the private file with the real pipeline token", async () => {
+  const step = { stepTaskId: "center-test", url: "http://127.0.0.1:4141/mcp", token: "fake-project-pipeline-token" };
+  const entry = pipelineMcpRegistration("claude-code", step, [
+    { type: "stdio", target: "node", args: ["server.js"], enabled: true, name: "tools" },
+  ]);
+  try {
+    expect(JSON.parse(readFileSync(entry.claudeConfigPath!, "utf8")).mcpServers).toEqual({
+      tools: { type: "stdio", command: "node", args: ["server.js"] },
+      pipeline: { type: "http", url: step.url, headers: { Authorization: "Bearer " + step.token } },
+    });
+  } finally { await releasePipelineMcp(step.stepTaskId); }
+});

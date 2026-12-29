@@ -1,3 +1,4 @@
+import type { ProjectView, ProjectEdit } from "../../shared/project-center.ts";
 import type {
   AgentKind,
   AgentProfile,
@@ -1131,6 +1132,14 @@ export const api = {
       { method: "POST" },
     ),
   listProjects: () => j<Project[]>("/projects"),
+  projectView: (path: string) => j<ProjectView>(`/projects/center?path=${encodeURIComponent(path)}`),
+  saveProjectView: (edit: ProjectEdit) => j<ProjectView>("/projects/center", {
+    method: "PUT", body: JSON.stringify(edit),
+  }, { retry: false }),
+  checkProjectProxy: (edit: ProjectEdit, action: "models" | "test") =>
+    j<{ models: string[] }>(`/projects/center/${action}`, {
+      method: "POST", body: JSON.stringify(edit),
+    }, { retry: false }),
   /** Resolve a selected path to its git top-level (issue #291) — used by the
    *  Select Projects dialog to dedupe a selection by repository root. */
   getProjectRepoRoot: (path: string) =>

@@ -32,11 +32,12 @@ function template(overrides: Partial<HarnessTemplate> = {}): HarnessTemplate {
   };
 }
 
-const SECTION_IDS: SidebarSectionId[] = ["general", "harnesses", "agents", "pipelines", "git", "prompts", "dictation"];
+const SECTION_IDS: SidebarSectionId[] = ["general", "project-center", "harnesses", "agents", "pipelines", "git", "prompts", "dictation"];
 
-test("SETTINGS_SECTIONS lists the seven sidebar sections in order", () => {
+test("SETTINGS_SECTIONS lists the eight sidebar sections in order", () => {
   expect(SETTINGS_SECTIONS).toEqual([
     { id: "general", label: "General" },
+    { id: "project-center", label: "Project Center" },
     { id: "harnesses", label: "Harnesses" },
     { id: "agents", label: "Agents" },
     { id: "pipelines", label: "Pipelines" },

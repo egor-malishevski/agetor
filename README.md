@@ -99,9 +99,23 @@ A **harness** is the agent CLI Agetor drives. Agetor launches the real binary on
 
 Claude Code and GitHub Copilot are enabled out of the box. Codex, Cursor, Gemini CLI, fx, Antigravity, OpenCode and Rovo CLI turn on by themselves, once, the first time Agetor finds their CLI installed, and a toast tells you which ones it turned on. If you turn one off in **Settings → Harnesses**, it stays off, even though the CLI is still installed. Extra-account harnesses you add are never touched. Settings and the onboarding checklist show whether each CLI is installed and, when available, its sign-in status, and give an install hint if it isn't.
 
+### Project Center
+
+Open **Settings → Project Center** or select **Project Center** under the project on the new task form.
+Select the repository first. Save changes before switching projects. A task spanning repositories uses the first one.
+
+- **Models** connects to CLIProxyAPI directly. Start your proxy, enter its server URL (for example `http://127.0.0.1:8317`) and client API key, then select **Load models**. Choose a default ID, turn on CLIProxyAPI and save. **Test model** sends one short billable request. The desktop core uses `/v1/models` and `/v1/messages`. Tasks use the installed Claude Code CLI and Agent SDK for tool use and permissions, sending the selected model ID unchanged to the proxy. The provider must support Anthropic Messages and the model should support tools. No OpenCode installation or Anthropic account is required for this route.
+- **Agents** links existing profiles, adds project instructions at launch and selects a default agent for new board tasks. Add a profile with **New profile**, then link it here. A project can override the proxy model per Claude Code profile. This takes precedence over the project default, which takes precedence over the underlying Claude model picker. Profile instructions apply across harnesses. Other providers keep their existing model selection.
+- **MCP** adds stdio, HTTP or SSE servers to Claude Code sessions. Enter one argument per line. The optional strict switch limits ordinary MCP sources while preserving the pipeline's delegation tools. Disabling an entry removes the project's addition. It does not uninstall a global server.
+- **Plugins** loads trusted, local Claude Code plugin directories into project sessions. Enable and disable each directory independently. The manager leaves global plugins alone.
+
+Changes apply when a new session starts. Existing live sessions keep their environment. Project overrides follow the original checkout through worktrees and pipeline helper tasks. The agent list is a set of presets, not access control.
+
+The desktop stores settings and the client key in a private local JSON file under `~/.agetor-dev/project-center/` on the canary (mode `0600` on macOS, unencrypted). The key goes into the selected Claude process environment. Only use trusted projects, plugins and MCP commands. The desktop API never returns the saved key. Replace or clear it before changing the endpoint. Use HTTPS for remote proxies. No proxy credentials are written into the checkout.
+
 ### CLIProxyAPI via OpenCode
 
-If you already use CLIProxyAPI in OpenCode, go to **Settings → Harnesses → Add harness → CLIProxyAPI**. Pick a detected model or enter the full `provider/model` ID from OpenCode. Leave Home blank to reuse the default OpenCode account. Save the harness and select it for a task or an agent profile.
+If you already use CLIProxyAPI in OpenCode, go to **Settings → Harnesses → Add harness → CLIProxyAPI via OpenCode**. Pick a detected model or enter the full `provider/model` ID from OpenCode. Leave Home blank to reuse the default OpenCode account. Save the harness and select it for a task or an agent profile.
 
 **OpenCode default** uses the model you picked. The model menu lets you choose another model from that provider. Agetor stores the model ID. OpenCode keeps the endpoint and API key. [How the provider selection works](docs/architecture/harness-opencode.md#cliproxyapi).
 

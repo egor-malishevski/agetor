@@ -876,3 +876,38 @@ test.skipIf(AGETOR_WINDOWS_SKIP)("the first-start copy-down is guarded: a profil
     agentProfiles.delete(profile.id);
   }
 });
+
+test.skipIf(AGETOR_WINDOWS_SKIP)("project center scopes agent instructions and proxy routing to the task checkout", async () => {
+  const { createTask, startTask } = await import("./orchestrator.ts");
+  const { agentProfiles, runs, db } = await import("./db.ts");
+  const { dataDir } = await import("./db-path.ts");
+  const { emptyProjectSettings } = await import("../shared/project-center.ts");
+  const { saveProjectView } = await import("./project-center.ts");
+  const profile = agentProfiles.insert({
+    name: uniqueProfileName("center"), harness: "claude-code", model: "sonnet-4.5",
+    effort: "high", instructions: "Global brief.", skills: [],
+  });
+  const dir = mkdtempSync(path.join(dataDir, "center-project-"));
+  const settings = emptyProjectSettings();
+  settings.proxy = { ...settings.proxy, enabled: true, model: "default-model" };
+  settings.agents = [{ profileId: profile.id, instructions: "Project A only.", model: "qa-model" }];
+  saveProjectView(dataDir, dir, { settings, key: "fake-project-token-for-test", revision: "" });
+  try {
+    for (const workdir of [dir, process.cwd()]) {
+      const result = await createTask({ title: "Test", prompt: "Reply OK.", workdir, isolation: "none", agentProfileId: profile.id });
+      if ("error" in result) throw new Error(result.error);
+      const id = result.task.id;
+      const started = await startTask(id);
+      if ("error" in started) throw new Error(started.error);
+      await settle();
+      const events = runs.eventsForTask(id);
+      const first = events.find((e) => e.stream === "user");
+      expect(first?.data).toContain("Global brief.");
+      expect(first?.data.includes("Project A only.")).toBe(workdir === dir);
+      expect(JSON.stringify(events).includes("CLIProxyAPI / qa-model")).toBe(workdir === dir);
+      expect(JSON.stringify(events)).not.toContain("fake-project-token-for-test");
+      db.run("DELETE FROM tasks WHERE id = ?", [id]);
+    }
+    expect(agentProfiles.get(profile.id)?.instructions).toBe("Global brief.");
+  } finally { agentProfiles.delete(profile.id); }
+});

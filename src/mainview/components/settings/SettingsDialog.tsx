@@ -16,6 +16,7 @@ import { AgentIcon } from "@/components/kanban/AgentIcon";
 import { AgentProfileForm } from "@/components/kanban/AgentProfileFormDialog";
 import { AgentProfilesSection } from "@/components/settings/AgentProfilesSection";
 import { StackEditor } from "@/components/settings/StackEditor";
+import { ProjectCenter } from "./ProjectCenter";
 import { HarnessesPage } from "@/components/settings/HarnessesPage";
 import { isExperimentalKind } from "@/components/settings/HarnessAccountRow";
 import { CliProxyField } from "@/components/settings/CliProxyField";
@@ -130,6 +131,7 @@ interface Props {
   /** Section to land on when the dialog opens. Applied on every open
    *  transition (not just the first) — absent/undefined preserves today's
    *  behavior of always resetting to General. */
+  initialProjectPath?: string;
   initialSection?: SettingsSectionId;
   /** Agent profile to open straight on its edit subpage when the dialog
    *  opens (a deep link, e.g. "Edit in Settings" from a task's agent
@@ -338,7 +340,7 @@ export function entryView(
   return initialView();
 }
 
-export function SettingsDialog({ open, onClose, stickyUserMessages, onStickyUserMessagesChange, fxAutoResume, onFxAutoResumeChange, onChange, homeDir, dataDir, initialSection, initialAgentProfileId, initialStackHistoryId, onOpenPipelines, usage = NO_USAGE, frontKey }: Props) {
+export function SettingsDialog({ open, onClose, stickyUserMessages, onStickyUserMessagesChange, fxAutoResume, onFxAutoResumeChange, onChange, homeDir, dataDir, initialProjectPath, initialSection, initialAgentProfileId, initialStackHistoryId, onOpenPipelines, usage = NO_USAGE, frontKey }: Props) {
   const [version, setVersion] = useState<string>("");
   const [payload, setPayload] = useState<HarnessesPayload>({ harnesses: [], statuses: [] });
   const [defaultHarness, setDefaultHarness] = useState<string>("claude-code");
@@ -770,14 +772,15 @@ export function SettingsDialog({ open, onClose, stickyUserMessages, onStickyUser
    */
   const leaveSubpage = async (proceed: () => void) => {
     const current = viewRef.current;
-    if (isFormSubpage(current) && subpageDirtyRef.current) {
+    const center = current.kind === "section" && current.section === "project-center";
+    if ((isFormSubpage(current) || center) && subpageDirtyRef.current) {
       if (leavingRef.current) return;
       leavingRef.current = true;
       let ok = false;
       try {
         ok = await confirm({
           title: "Discard unsaved changes?",
-          description:
+          description: center ? "Your edits to this project will be lost." :
             current.kind === "agent-editor"
               ? "Your edits to this agent will be lost."
               : current.kind === "stack-editor"
@@ -929,6 +932,8 @@ export function SettingsDialog({ open, onClose, stickyUserMessages, onStickyUser
                       }}
                     />
                   );
+                case "project-center":
+                  return <ProjectCenter initialPath={initialProjectPath} dirtyRef={subpageDirtyRef} harnesses={payload.harnesses} onAgent={(id) => void leaveSubpage(() => setView(openAgentEditor(id)))} />;
                 case "agents":
                   return (
                     <AgentProfilesSection

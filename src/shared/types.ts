@@ -1834,8 +1834,8 @@ export const HARNESS_TEMPLATES: HarnessTemplate[] = [
   },
   {
     id: CLIPROXY_TEMPLATE,
-    label: "CLIProxyAPI",
-    description: "Use a CLIProxyAPI provider configured in OpenCode. Pick a default model and reuse its credentials.",
+    label: "CLIProxyAPI via OpenCode",
+    description: "Reuse an existing OpenCode provider. For a direct connection, open Project Center → Models.",
     kind: "opencode",
     suggestedHarnessId: "cliproxyapi",
     home: null,
