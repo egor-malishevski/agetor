@@ -23,6 +23,7 @@
     "build:canary:steps": "bun run vendor:notifier && bun run vendor:keyhelper && bun run vendor:disclaim && bun run vendor:git-helper && bun run vendor:login-item && bun run vendor:dictation && bun run vendor:daemon && bun run verify:vendor && vite build && electrobun build --env=canary && bun scripts/rename-dmg.ts",
     "build:stable": "AGETOR_RELEASE_BUILD=1 bun run build:stable:steps",
     "build:stable:steps": "bun run vendor:notifier && bun run vendor:keyhelper && bun run vendor:disclaim && bun run vendor:git-helper && bun run vendor:login-item && bun run vendor:dictation && bun run vendor:daemon && bun run verify:vendor && vite build && electrobun build --env=stable && bun scripts/rename-dmg.ts",
+    "build:mac:fork": "bash scripts/build-mac-fork.sh",
     "build:win": "bun scripts/build-windows.ts",
     "build:win:canary": "bun scripts/build-windows.ts --canary",
     "build:linux": "bun scripts/build-linux.ts",

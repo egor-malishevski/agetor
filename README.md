@@ -4,6 +4,15 @@
 
 # Agetor
 
+**[Download the fork for macOS · Apple Silicon (ZIP)](https://github.com/egor-malishevski/agetor/releases/latest/download/Agetor-macOS-arm64.zip)** · [SHA-256](https://github.com/egor-malishevski/agetor/releases/latest/download/Agetor-macOS-arm64.zip.sha256) · [Builds](https://github.com/egor-malishevski/agetor/actions/workflows/macos.yml)
+
+This fork targets macOS 14+ on Apple Silicon. Unzip the app and move it to Applications.
+The canary uses `~/.agetor-dev` by default and has an ad hoc signature without Apple notarization.
+Download updates here after each successful `main` build. The installation instructions below describe upstream releases.
+
+To build the ZIP locally on Apple Silicon, install Xcode, Bun 1.3.13, CMake and zstd, then run
+`bun install --frozen-lockfile` and `bun run build:mac:fork`. The archive and checksum appear in `artifacts/`.
+
 **The harness orchestrator.**<br />
 A local-first kanban for running Claude Code, Codex, Cursor, Gemini CLI, fx, Antigravity, GitHub Copilot, OpenCode and Rovo CLI in parallel, with each task in its own git worktree.
 

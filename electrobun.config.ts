@@ -6,6 +6,9 @@ import { buildFlagDefines } from "./src/shared/build-flags.ts";
 // time; a stable (release) build that sees the variable must fail. Electrobun swallows an error
 // thrown while it loads this file and builds with its defaults, so the failure is a hard exit.
 const channel = buildChannelFromArgv(process.argv);
+// Only the fork's Apple Silicon canary is packaged ad hoc. The normal
+// release commands still require the original Apple signing workflow.
+const forkCanary = channel === "canary" && process.env.AGETOR_FORK_MACOS === "1";
 let updateBaseUrl: string;
 try {
   const resolved = resolveUpdateBaseUrl({ env: process.env, channel });
@@ -161,8 +164,9 @@ export default {
     mac: {
       bundleCEF: false,
       icons: "src/assets/agetor.iconset",
-      codesign: true,
-      notarize: true,
+      codesign: !forkCanary,
+      notarize: !forkCanary,
+      createDmg: !forkCanary,
       // Merged over Electrobun's defaults (allow-jit etc.). MUST stay the boolean `true`: Electrobun signs a string value as a string,
       // which macOS may refuse, and `true` is what makes it write NSMicrophoneUsageDescription, whose text the postBuild and postWrap
       // hooks above replace. The entitlement alone grants nothing: macOS still asks the user. Every Mach-O in Contents/MacOS gets it
