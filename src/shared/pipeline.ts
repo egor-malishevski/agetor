@@ -39,6 +39,9 @@ import {
  *  matching ({@link parseHandoff}). */
 export { DELEGATE_TAG, HANDOFF_TAG };
 
+/** Shared ceiling for one final review, across all repositories and commands. */
+export const PROJECT_CHECK_BUDGET_MS = 10 * 60_000;
+
 /** Leading line of {@link composeHandoffReminder}'s message — the single
  *  automatic follow-up the runner sends when a step's final response didn't
  *  carry a valid, resolvable `<handoff>` block. It's a `user` event (not
