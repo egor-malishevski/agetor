@@ -3176,6 +3176,20 @@ test("opencode env: OPENCODE_DISABLE_AUTOUPDATE defaults to 1; a harness env val
   expect(env?.HOME).toBe("/h");
 });
 
+test("CLIProxyAPI supplies the same provider to OpenCode discovery and launches, scoped to one harness", () => {
+  const model = "cliproxy-example/fast";
+  const proxy = alias("opencode", { env: { AGETOR_CLIPROXY_MODEL: model, EXTRA: "keep" } });
+  const expected = JSON.stringify({ enabled_providers: ["cliproxy-example"], model });
+  expect(harnessEnv(proxy)).toEqual({ OPENCODE_CONFIG_CONTENT: expected, EXTRA: "keep" });
+  const { cmd, env } = buildCommand(proxy, "p", { ...opencodeDefaults, cliVersion: V2, opencodeServer: "shared" });
+  expect(env?.OPENCODE_CONFIG_CONTENT).toBe(expected);
+  expect(cmd).toContain("--standalone");
+  expect(opencodeEffectiveServerFor(proxy, { opencodeServer: "shared" }, V2)).toBe("standalone");
+  expect(opencodeEffectiveServerFor(proxy, {}, V1)).toBeNull();
+  expect(proxy.env.AGETOR_CLIPROXY_MODEL).toBe(model);
+  expect(harnessEnv(builtin("opencode")).OPENCODE_CONFIG_CONTENT).toBeUndefined();
+});
+
 test("AGETOR_OPENCODE_ARGS land last, after --standalone", () => {
   process.env.AGETOR_OPENCODE_ARGS = "--print-logs  --log-level DEBUG";
   const { cmd } = buildCommand(builtin("opencode"), "p", { ...opencodeDefaults, cliVersion: V2, opencodeServer: "standalone" });

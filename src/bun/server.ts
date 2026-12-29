@@ -377,6 +377,7 @@ import type { AgentProfilePatch } from "./db-async.ts";
 import { duplicateAgentName } from "../shared/duplicate-name.ts";
 import { resolveSpeedInput } from "../shared/speed.ts";
 import { parseOpencodeServerInput } from "../shared/opencode.ts";
+import { cliProxyEnvError } from "../shared/cliproxy.ts";
 import { duplicateAgentProfile } from "./duplicate-agent-profile.ts";
 
 // Re-export so existing call sites (index.ts → webview URL) keep working.
@@ -1749,6 +1750,10 @@ function validateHarnessPath(value: string, field: string): { value: string } | 
  * keys pass unchecked.
  */
 function validateHarnessEnv(env: Record<string, string>, kind: AgentKind): { env: Record<string, string> } | { error: string } {
+  if (kind === "opencode") {
+    const error = cliProxyEnvError(env);
+    if (error) return { error };
+  }
   for (const [key, value] of Object.entries(env)) {
     if (!HARNESS_ENV_ROOT_KEYS.has(key)) continue;
     const trimmed = value.trim();

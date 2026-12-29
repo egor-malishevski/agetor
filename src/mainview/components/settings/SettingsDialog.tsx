@@ -18,6 +18,8 @@ import { AgentProfilesSection } from "@/components/settings/AgentProfilesSection
 import { StackEditor } from "@/components/settings/StackEditor";
 import { HarnessesPage } from "@/components/settings/HarnessesPage";
 import { isExperimentalKind } from "@/components/settings/HarnessAccountRow";
+import { CliProxyField } from "@/components/settings/CliProxyField";
+import { CLIPROXY_TEMPLATE, cliProxyEnvError } from "../../../shared/cliproxy.ts";
 import { AntigravitySignInField } from "@/components/settings/AntigravitySignInField";
 import { StackHistory } from "@/components/settings/StackHistory";
 import { BackgroundSection } from "@/components/settings/BackgroundSection";
@@ -1721,23 +1723,31 @@ function Editor({
   const [kind, setKind] = useState<AgentKind>(template.kind);
   const [home, setHome] = useState(initialState.home);
   const [bin, setBin] = useState(template.bin ?? "");
-  const [envText, setEnvText] = useState(stringifyEnv(template.env));
+  const usesProxy = template.kind === "opencode" &&
+    (template.id === CLIPROXY_TEMPLATE || template.env.AGETOR_CLIPROXY_MODEL !== undefined);
+  const initialProxyModel = usesProxy ? template.env.AGETOR_CLIPROXY_MODEL ?? "" : "";
+  const [proxyModel, setProxyModel] = useState(initialProxyModel);
+  const [envText, setEnvText] = useState(() => {
+    const env = { ...template.env };
+    if (usesProxy) delete env.AGETOR_CLIPROXY_MODEL;
+    return stringifyEnv(env);
+  });
   const [localError, setLocalError] = useState<string | null>(null);
 
-  // Dirty = any field differs from what the state above was seeded with. All
-  // six are seeded synchronously, so a plain value diff is exact.
+  // All fields are seeded synchronously, so a plain value diff is exact.
   const [initialDraft] = useState(() => ({
     id: initialState.id,
     label: template.label,
     kind: template.kind as string,
     home: initialState.home,
     bin: template.bin ?? "",
-    envText: stringifyEnv(template.env),
+    envText,
   }));
   // While a save is in flight the edits are being persisted, not discarded —
   // report clean so leaving mid-save doesn't ask "Discard unsaved changes?".
   // A failed save flips `busy` back and the form reads dirty again.
-  const dirty = harnessEditorDirty({ id, label, kind, home, bin, envText }, initialDraft) && !busy;
+  const dirty = !busy && (proxyModel !== initialProxyModel ||
+    harnessEditorDirty({ id, label, kind, home, bin, envText }, initialDraft));
   const onDirtyChangeRef = useRef(onDirtyChange);
   onDirtyChangeRef.current = onDirtyChange;
   useEffect(() => {
@@ -1776,13 +1786,26 @@ function Editor({
       setLocalError("bin must be an absolute path");
       return;
     }
+    const env = { ...parsedEnv.env };
+    if (usesProxy) {
+      if (env.AGETOR_CLIPROXY_MODEL !== undefined) {
+        setLocalError("Use the CLIProxyAPI default model field instead of AGETOR_CLIPROXY_MODEL in Env vars.");
+        return;
+      }
+      env.AGETOR_CLIPROXY_MODEL = proxyModel.trim();
+      const error = cliProxyEnvError(env);
+      if (error) {
+        setLocalError(error);
+        return;
+      }
+    }
     onSubmit({
       id: trimmedId,
       kind,
       label: label.trim(),
       home: homeAbs,
       bin: binTrim || null,
-      env: parsedEnv.env,
+      env,
     });
   };
 
@@ -1820,7 +1843,7 @@ function Editor({
                 size="sm"
                 variant={kind === k ? "default" : "outline"}
                 onClick={() => setKind(k)}
-                disabled={isEdit || busy}
+                disabled={isEdit || busy || usesProxy}
                 className="justify-start"
               >
                 <AgentIcon kind={k} className="mr-1.5 size-3.5" />
@@ -1871,6 +1894,14 @@ function Editor({
           placeholder={kind === "rovo" ? "/usr/local/bin/rovo" : "/opt/homebrew/bin/claude"}
         />
       </div>
+      {usesProxy && (
+        <CliProxyField
+          value={proxyModel}
+          onChange={setProxyModel}
+          disabled={busy}
+          customHome={!!home.trim() || !!bin.trim() || !!parsedEnv.env.XDG_CONFIG_HOME || !!parsedEnv.env.HOME}
+        />
+      )}
       {kind === "antigravity" && (
         <AntigravitySignInField
           hasHome={home.trim() !== ""}

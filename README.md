@@ -90,6 +90,12 @@ A **harness** is the agent CLI Agetor drives. Agetor launches the real binary on
 
 Claude Code and GitHub Copilot are enabled out of the box. Codex, Cursor, Gemini CLI, fx, Antigravity, OpenCode and Rovo CLI turn on by themselves, once, the first time Agetor finds their CLI installed, and a toast tells you which ones it turned on. If you turn one off in **Settings → Harnesses**, it stays off, even though the CLI is still installed. Extra-account harnesses you add are never touched. Settings and the onboarding checklist show whether each CLI is installed and, when available, its sign-in status, and give an install hint if it isn't.
 
+### CLIProxyAPI via OpenCode
+
+If you already use CLIProxyAPI in OpenCode, go to **Settings → Harnesses → Add harness → CLIProxyAPI**. Pick a detected model or enter the full `provider/model` ID from OpenCode. Leave Home blank to reuse the default OpenCode account. Save the harness and select it for a task or an agent profile.
+
+**OpenCode default** uses the model you picked. The model menu lets you choose another model from that provider. Agetor stores the model ID. OpenCode keeps the endpoint and API key. [How the provider selection works](docs/architecture/harness-opencode.md#cliproxyapi).
+
 ### Harness stacks (backup accounts)
 
 You can stack two or more accounts of the **same** harness — for example two Claude Code accounts — into one ordered train in **Settings → Stacks** (first is the primary, the rest are backups). When the account a task is running on hits its usage limit or is rate-limited, the task continues on the next account **with the same conversation, tools, MCP servers, skills, commands, plugins and settings**. A divider appears between the task's messages ("Switched to … — usage limit reached. Continuing from the transferred conversation.") and the run keeps going; the card never leaves *running*. After the last account the train wraps to the first and pauses for one lap; when every account is out of quota the card blocks with a countdown and retries at the earliest reset (at most three times). Run manually to force a cooling account or reset the cap.

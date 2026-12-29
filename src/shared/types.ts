@@ -1,5 +1,6 @@
 import { ANTIGRAVITY_GOOGLE_DEFAULT_MODE, antigravityDefaultMode, antigravitySignInClass } from "./antigravity-gate.ts";
 import { OPENCODE_DEFAULT_MODEL } from "./opencode.ts";
+import { CLIPROXY_TEMPLATE } from "./cliproxy.ts";
 import type { DictationErrorCode, DictationModelId } from "./dictation.ts";
 
 export type ColumnId = "backlog" | "ready" | "running" | "blocked" | "review" | "done";
@@ -1828,6 +1829,16 @@ export const HARNESS_TEMPLATES: HarnessTemplate[] = [
     kind: "fx",
     suggestedHarnessId: "fx-2",
     home: "{dataDir}/harnesses/fx-2",
+    bin: null,
+    env: {},
+  },
+  {
+    id: CLIPROXY_TEMPLATE,
+    label: "CLIProxyAPI",
+    description: "Use a CLIProxyAPI provider configured in OpenCode. Pick a default model and reuse its credentials.",
+    kind: "opencode",
+    suggestedHarnessId: "cliproxyapi",
+    home: null,
     bin: null,
     env: {},
   },

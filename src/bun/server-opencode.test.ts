@@ -154,6 +154,27 @@ describe.skipIf(AGETOR_WINDOWS_SKIP)("POST /harnesses", () => {
     db.harnesses.delete("opencode-2");
   });
 
+  test.skipIf(AGETOR_WINDOWS_SKIP)("CLIProxyAPI validates create and edit without replacing a working selection", async () => {
+    const base = { id: "proxy-test", kind: "opencode", label: "CLIProxyAPI" };
+    const env = { AGETOR_CLIPROXY_MODEL: "cliproxy-example/fast" };
+    const url = `/harnesses/${base.id}`;
+    try {
+      const bad = await call("POST", "/harnesses", { ...base, env: { AGETOR_CLIPROXY_MODEL: "no-provider" } });
+      expect(bad.status).toBe(400);
+      expect(db.harnesses.get(base.id)).toBeFalsy();
+      const created = await call("POST", "/harnesses", { ...base, env });
+      expect(created.status).toBeLessThan(300);
+      const conflict = await call("PATCH", url, { env: { ...env, OPENCODE_CONFIG_CONTENT: "{}" } });
+      expect(conflict.status).toBe(400);
+      expect(db.harnesses.get(base.id)?.env).toEqual(env);
+      const updated = { AGETOR_CLIPROXY_MODEL: "cliproxy-example/large" };
+      expect((await call("PATCH", url, { env: updated })).status).toBe(200);
+      expect(db.harnesses.get(base.id)?.env).toEqual(updated);
+    } finally {
+      db.harnesses.delete(base.id);
+    }
+  });
+
   test.skipIf(AGETOR_WINDOWS_SKIP)("an unknown kind names opencode in the error", async () => {
     const res = await call("POST", "/harnesses", { id: "nope", kind: "nope", label: "Nope" });
     expect(res.status).toBe(400);

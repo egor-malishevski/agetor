@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";import { antigravityModelArg, cursorModelArg, DEFAULT_MODEL, defaultModeFor, defaultModeForHarness, FX_PROVIDER_STATUS_PREFIX, FX_RECOVERY_STATUS_PREFIX, FX_SESSION_TITLE_STATUS_PREFIX, FX_USAGE_STATUS_PREFIX, HARNESS_LIMIT_STATUS_PREFIX, MODEL_EFFORT_SUPPORT, SESSION_DIED_STATUS_PREFIX, type AgentKind, type FxRecoveryPayload, type Harness, type OpencodeServerMode, type Speed } from "../shared/types.ts";
+import { cliProxyConfig } from "../shared/cliproxy.ts";
 import { normalizeAntigravityDiscovered } from "../shared/antigravity-catalog.ts";
 import { classifyHarnessLimitSignal } from "../shared/harness-limits.ts";
 import { claudeCliModelFor, claudeIdFromCliModel } from "../shared/claude-model-id.ts";
@@ -527,6 +528,13 @@ export function harnessEnv(harness: Harness): Record<string, string> {
     if (harness.kind === "rovo" && k === "HOME") continue;
     env[k] = v;
   }
+  // Keep the provider selection local to this harness. Discovery and the
+  // managed OpenCode server both use this environment.
+  if (harness.kind === "opencode" && env.AGETOR_CLIPROXY_MODEL !== undefined) {
+    const config = cliProxyConfig(env.AGETOR_CLIPROXY_MODEL);
+    if (config && env.OPENCODE_CONFIG_CONTENT === undefined) env.OPENCODE_CONFIG_CONTENT = config;
+    delete env.AGETOR_CLIPROXY_MODEL;
+  }
   // Copilot: resolve the home the same way every spawn does (`copilotHome`
   // expands a leading `~` and trims), so the login terminal and
   // `agetor harness shell` write the login where runs will read it. Only when
@@ -985,11 +993,7 @@ export function buildCommand(
     // text touches argv or the shell wrapper — which also means there is no
     // argv-size cap to enforce here.
     const major = opencodeMajor(opts.cliVersion);
-    const server = effectiveOpencodeServer({
-      mode: opts.opencodeServer ?? "shared",
-      harnessHome: harness.home,
-      major,
-    });
+    const server = opencodeEffectiveServerFor(harness, { opencodeServer: opts.opencodeServer }, opts.cliVersion ?? null);
     env.OPENCODE_DISABLE_AUTOUPDATE ??= "1";
     const extra = (process.env.AGETOR_OPENCODE_ARGS ?? "").split(/\s+/).filter(Boolean);
     const title = opencodeTitleArg(opts.title);
@@ -1236,7 +1240,8 @@ export function opencodeEffectiveServerFor(
   cliVersion: string | null,
 ): OpencodeServerMode | null {
   return effectiveOpencodeServer({
-    mode: task.opencodeServer ?? "shared",
+    // A pre-existing shared service cannot inherit the harness's provider overlay.
+    mode: harness.env?.AGETOR_CLIPROXY_MODEL ? "standalone" : task.opencodeServer ?? "shared",
     harnessHome: harness.home,
     major: opencodeMajor(cliVersion),
   });

@@ -12,6 +12,29 @@ An unparseable or missing version counts as 2 (`opencodeMajor`).
 The design is `docs/plans/opencode-server-driver.md` (decisions D1–D13, the owner decisions R1–R4 of its §8, invariants I1–I9), and the live OpenCode 2.1.3 facts it rests on (steering, snapshots, reject/skip semantics, the password reaching tool envs, wakes, the inbox after an interrupt) are recorded in `docs/plans/opencode-server-driver-spikes.md`; the older `docs/plans/add-opencode-harness.md` and its spike notes `add-opencode-harness-spikes.md` (amendments A1–A15) still describe the `run` driver and the CLI facts.
 Fixtures and test doubles live in `src/bun/fixtures/opencode/` (see its README).
 
+## CLIProxyAPI
+
+The CLIProxyAPI template creates an OpenCode harness with a dedicated model
+catalog. It requires a working provider in OpenCode. Use `opencode models
+--standalone` on OpenCode 2 to find the full model ID in that account.
+For instance, a provider called `cliproxy-example` with a model named `fast`
+gives `cliproxy-example/fast`. The editor suggests matching IDs from the
+built-in OpenCode catalog. Enter the ID manually for custom provider aliases,
+binaries and homes.
+
+The editor saves `AGETOR_CLIPROXY_MODEL` in the harness env. The core validates
+it on create and edit. `harnessEnv` replaces it at launch with a small
+`OPENCODE_CONFIG_CONTENT` overlay containing `enabled_providers` and `model`.
+An explicit `OPENCODE_CONFIG_CONTENT` on the same harness conflicts with this
+setting and is rejected. Discovery and the managed server receive the same
+overlay. The OpenCode 2 command-line fallback uses `--standalone` so an
+existing shared service cannot override it.
+
+Agetor never edits the OpenCode config. The template uses the provider's
+existing connection and the models exposed by OpenCode. It does not query
+the proxy management API or register new model IDs. After updating the
+provider in OpenCode, refresh the model list in the task form.
+
 ## The server driver (OpenCode 2.x)
 
 A turn is one `SpawnedAgent`-shaped handle from `opencode-driver.ts`.
